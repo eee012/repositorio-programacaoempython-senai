@@ -1,0 +1,6 @@
+# Configuração do Streamlit para a aula
+[browser]
+gatherUsageStats = false   # não envia estatísticas de uso para a internet
+
+[theme]
+primaryColor = "#1f3a5f"

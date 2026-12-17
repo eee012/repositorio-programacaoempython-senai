@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ERP Faísca - Pedidos</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      margin: 0;
+      background: #f4f5f7;
+      color: #1f2328;
+    }
+
+    header {
+      background: #1f3a5f;
+      color: white;
+      padding: 14px 32px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      opacity: 0.8;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+
+    .cartoes {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .cartao {
+      flex: 1;
+      background: white;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 12px 16px;
+    }
+
+    .cartao strong {
+      display: block;
+      font-size: 26px;
+    }
+
+    section {
+      background: white;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+
+    form {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    label {
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    form input {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    input,
+    select {
+      padding: 6px;
+      font-size: 14px;
+      border: 1px solid #afb8c1;
+      border-radius: 4px;
+    }
+
+    button {
+      grid-column: span 5;
+      justify-self: start;
+      padding: 8px 20px;
+      font-size: 14px;
+      background: #1f3a5f;
+      color: white;
+      border: 0;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    #aviso {
+      min-height: 20px;
+      margin: 12px 0 0;
+      font-weight: 600;
+    }
+
+    .ok {
+      color: #1a7f37;
+    }
+
+    .erro {
+      color: #cf222e;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 14px;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid #d0d7de;
+      padding: 8px;
+      text-align: left;
+    }
+
+    th {
+      background: #f6f8fa;
+    }
+
+    .vazio {
+      color: #6e7781;
+      font-style: italic;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>ERP Faísca · Pedidos</h1>
+    <p>Página entregue pelo professor. Os dados vêm do backend em Python (app.py) e ficam em pedidos.xlsx.</p>
+  </header>
+
+  <main>
+    <div class="cartoes">
+      <div class="cartao">Abertos <strong id="total-aberto">-</strong></div>
+      <div class="cartao">Em produção <strong id="total-producao">-</strong></div>
+      <div class="cartao">Entregues <strong id="total-entregue">-</strong></div>
+    </div>
+
+    <section>
+      <h2>Novo pedido</h2>
+      <form id="formulario" novalidate> <!-- novalidate: quem decide se o pedido vale é o backend -->
+        <label>Número <input id="numero" placeholder="OP-0101"></label>
+        <label>Cliente <input id="cliente"></label>
+        <label>Peça <input id="peca"></label>
+        <label>Quantidade <input id="quantidade" type="number" min="1"></label>
+        <label>Prazo <input id="prazo" type="date"></label>
+        <button type="submit">Cadastrar pedido</button>
+      </form>
+      <p id="aviso"></p>
+    </section>
+
+    <section>
+      <h2>Pedidos</h2>
+      <table id="pedidos">
+        <thead>
+          <tr>
+            <th>Número</th>
+            <th>Cliente</th>
+            <th>Peça</th>
+            <th>Qtd.</th>
+            <th>Prazo</th>
+            <th>Situação</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="6" class="vazio">Carregando...</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    // CONTRATO DA API (o backend em Python precisa responder assim):
+    //   GET   /api/pedidos            -> 200 e a lista de pedidos em JSON
+    //   POST  /api/pedidos            -> 201 e o pedido criado; ou 400 e {"erro": "mensagem"}
+    //   PATCH /api/pedidos/<numero>   -> 200 e o pedido; recebe {"situacao": "aberto" | "em produção" | "entregue"}
+    // Cada pedido: numero, cliente, peca, quantidade, prazo (AAAA-MM-DD), situacao, criado_em
+    const API = "/api/pedidos";
+    const SITUACOES = ["aberto", "em produção", "entregue"];
+    const el = id => document.getElementById(id);
+
+    async function chamar(metodo, url, corpo) {
+      try {
+        const resposta = await fetch(url, {
+          method: metodo,
+          headers: { "Content-Type": "application/json" },
+          body: corpo ? JSON.stringify(corpo) : undefined,
+        });
+        let dados = null;
+        try { dados = await resposta.json(); } catch { dados = null; }
+        return { ok: resposta.ok, status: resposta.status, dados };
+      } catch {
+        return { ok: false, status: 0, dados: { erro: "Não consegui falar com o backend. O app.py está rodando?" } };
+      }
+    }
+
+    function mensagemDeErro(r) {
+      if (r.dados && r.dados.erro) return r.dados.erro;
+      if (r.status === 404 || r.status === 405) return `O backend ainda não tem essa rota (erro ${r.status}).`;
+      return `O backend respondeu com erro ${r.status}.`;
+    }
+
+    function avisar(texto, deuCerto) {
+      el("aviso").textContent = texto;
+      el("aviso").className = deuCerto ? "ok" : "erro";
+    }
+
+    function desenhar(pedidos) {
+      const corpo = el("pedidos").tBodies[0];
+      corpo.innerHTML = "";
+      if (pedidos.length === 0) {
+        corpo.innerHTML = '<tr><td colspan="6" class="vazio">Nenhum pedido ainda.</td></tr>';
+      }
+      for (const p of pedidos) {
+        const linha = corpo.insertRow();
+        for (const valor of [p.numero, p.cliente, p.peca, p.quantidade, p.prazo]) {
+          linha.insertCell().textContent = valor;       // textContent: o texto nunca vira código na página
+        }
+        const escolha = document.createElement("select");
+        escolha.setAttribute("aria-label", `Situação do pedido ${p.numero}`);
+        for (const s of SITUACOES) escolha.add(new Option(s, s, false, s === p.situacao));
+        escolha.onchange = () => mudarSituacao(p.numero, escolha.value);
+        linha.insertCell().append(escolha);
+      }
+      el("total-aberto").textContent = pedidos.filter(p => p.situacao === "aberto").length;
+      el("total-producao").textContent = pedidos.filter(p => p.situacao === "em produção").length;
+      el("total-entregue").textContent = pedidos.filter(p => p.situacao === "entregue").length;
+    }
+
+    async function carregar() {
+      const r = await chamar("GET", API);
+      if (r.ok && Array.isArray(r.dados)) {
+        desenhar(r.dados);
+      } else {
+        el("pedidos").tBodies[0].innerHTML = '<tr><td colspan="6" class="vazio">Sem dados.</td></tr>';
+        avisar("Lista de pedidos: " + mensagemDeErro(r), false);
+      }
+    }
+
+    async function mudarSituacao(numero, situacao) {
+      const r = await chamar("PATCH", `${API}/${encodeURIComponent(numero)}`, { situacao });
+      if (r.ok) avisar(`Pedido ${numero}: ${situacao}.`, true);
+      else avisar(mensagemDeErro(r), false);
+      carregar();
+    }
+
+    el("formulario").onsubmit = async evento => {
+      evento.preventDefault();
+      const pedido = {};
+      for (const campo of ["numero", "cliente", "peca", "quantidade", "prazo"]) pedido[campo] = el(campo).value.trim();
+      const r = await chamar("POST", API, pedido);
+      if (r.ok) {
+        avisar(`Pedido ${pedido.numero} cadastrado.`, true);
+        el("formulario").reset();
+        el("numero").focus();
+        carregar();
+      } else {
+        avisar(mensagemDeErro(r), false);
+      }
+    };
+
+    carregar();
+  </script>
+</body>
+
+</html>
